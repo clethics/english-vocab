@@ -5058,12 +5058,14 @@ async function video(btn){
     <p class="note"><a href="https://youglish.com/pronounce/${encodeURIComponent(w)}/english/us" target="_blank" rel="noopener">YouGlish에서 크게 보기</a></p>
     <p class="note">영상은 YouGlish가 찾은 유튜브 장면이에요. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">유튜브 약관</a>, <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">구글 개인정보처리방침</a></p>`;
   if(location.protocol==='file:'){ say('컴퓨터에 저장한 파일에서는 영상이 나오지 않아요. 사이트 주소로 열거나 아래 링크를 누르세요.'); return; }
+  btn.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   const ok=await loadYG(); if(!box.isConnected||box.hidden) return;
   const fail='영상을 불러오지 못했어요. 하루에 볼 수 있는 무료 횟수를 다 썼을 수 있어요. 아래 링크로 열어 보세요.';
   if(!ok){ say(fail); return; }
   const c=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
   try{
-    ygW=new YG.Widget('ygW',{width:Math.min(640,box.clientWidth-28),autoStart:1,components:8+16+64,captionSize:22,
+    const vw=Math.min(640,box.clientWidth-28);
+    ygW=new YG.Widget('ygW',{width:vw,height:Math.round(vw*9/16+290),autoStart:1,components:8+16+64,captionSize:22,
       backgroundColor:c('--paper'),panelsBackgroundColor:c('--bg'),captionColor:c('--ink'),textColor:c('--ink'),linkColor:c('--blue'),keywordColor:c('--red'),markerColor:c('--blue-soft'),
       events:{onFetchDone:e=>say(e.totalResult?'':`‘${w}’ 영상을 찾지 못했어요.`),onError:()=>say(fail)}});
     ygW.fetch(w,'english','us');
