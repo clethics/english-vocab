@@ -1,0 +1,14 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="robots" content="noindex"><title>녹음 확인</title>
+<h1>녹음 불러오기 확인</h1><button id="go">시작</button><pre id="o"></pre><audio id="a" controls></audio>
+<script>
+const o=document.getElementById('o'),a=document.getElementById('a'),log=s=>o.textContent+=s+'\n';
+document.getElementById('go').onclick=async()=>{
+  const u='https://api.tatoeba.org/v1/sentences?lang=eng&q='+encodeURIComponent('"We walked along the river"')+'&has_audio=yes&sort=words&limit=2&showtrans=none&include=audios';
+  let id='https://api.tatoeba.org/v1/audio/14434/file';
+  try{ const r=await fetch(u); const j=await r.json(); log('API '+r.status+' '+j.data[0].text+' '+j.data[0].audios[0].license); id=j.data[0].audios[0].download_url; }catch(e){ log('API 막힘 '+e); }
+  for(const ev of ['loadedmetadata','playing','ended','error']) a.addEventListener(ev,()=>log(ev+' '+(a.duration||'')+' '+(a.error?a.error.message:'')));
+  a.src=id; a.play().catch(e=>log('play '+e));
+  try{ const r=await fetch(id); const b=await r.blob(); log('파일 fetch '+r.status+' '+b.type+' '+b.size); }catch(e){ log('파일 fetch 막힘 '+e); }
+  log('끝');
+};
+</script></html>
