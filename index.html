@@ -5048,15 +5048,35 @@ function loadYG(){
     setTimeout(()=>res(!!window.YG?.Widget),12000); document.head.append(s);
   }).then(ok=>{ if(!ok) ygLoad=null; return ok; });
 }
+/* 예문에서 그 단어가 든 짧은 표현을 골라 찾고, 없으면 더 짧게 찾음. 자주 쓰는 말로 된 표현일수록 영상이 많음 */
+let formRank=null;
+const YG_WEAK=/^(a|an|the|of|to|in|on|at|for|with|from|by|my|your|his|her|our|their|and|or|but|is|are|was|were|am|i'm|it's|he's|she's|we're|they're|i've|that's|this|these|some|any|very|so|too|no|as|if)$/;
+function ygQueries(c){
+  if(!formRank){ formRank={}; LIST.forEach((id,i)=>{ [id,...(FORMS[id]||'').split(/,\s*/)].forEach(f=>{ f=f.toLowerCase(); if(f&&!(formRank[f]<=i)) formRank[f]=i; }); }); }
+  const w=c.word.toLowerCase(), fs=new Set((c.forms||'').toLowerCase().split(/,\s*/).concat(w)), base=t=>t.toLowerCase().replace(/’/g,"'"), rank=t=>formRank[base(t)]??formRank[base(t).replace(/'.*/,'')]??4000;
+  const best={};
+  (c.example||'').replace(/[*^]/g,'').split(/[.,!?;:"()]+(?:\s|$)/).forEach(seg=>{
+    const t=seg.trim().split(/\s+/).filter(Boolean);
+    t.forEach((x,i)=>{ if(base(x)!==w&&!fs.has(base(x))&&!fs.has(base(x).replace(/'.*/,''))) return;
+      for(const n of [3,2]) for(let s=Math.max(0,i-n+1);s<=i&&s+n<=t.length;s++){
+        let m=n; if(n===3&&s+n-1!==i&&YG_WEAK.test(base(t[s+n-1]))&&s+n<t.length) m=4; /* ‘go for a’처럼 끊기면 한 낱말 더 */
+        const a=t.slice(s,s+m), other=a.filter((_,k)=>s+k!==i), hard=Math.max(...other.map(rank));
+        let v=other.reduce((z,y)=>z+Math.log(rank(y)+20),0); if(YG_WEAK.test(base(a[m-1]))&&s+m-1!==i) v+=4; if(s+m===t.length) v-=1.5;
+        if(n===3&&hard>1200) continue;
+        if(!best[n]||v<best[n].v) best[n]={v,q:a.join(' ')};
+      } });
+  });
+  return [...new Set([best[3]?.q,best[2]?.q,c.word].filter(Boolean))];
+}
 function closeVideo(){ ygW=null; const b=$('ygBox'); if(b){ b.hidden=true; b.innerHTML=''; $('bVid').textContent='🎬 실제 원어민 영상'; $('bVid').setAttribute('aria-expanded','false'); } }
 async function video(btn){
   const box=$('ygBox'); if(!box.hidden){ closeVideo(); return; }
   if(rec.on) stopRec(); stopAll();
-  const w=card(cur).word, say=t=>{ const m=box.querySelector('.ygmsg'); if(m){ m.hidden=!t; m.textContent=t; } };
+  const qs=ygQueries(card(cur)), w=qs[0], say=t=>{ const m=box.querySelector('.ygmsg'); if(m){ m.hidden=!t; m.textContent=t; } };
   box.hidden=false; btn.textContent='🎬 영상 닫기'; btn.setAttribute('aria-expanded','true');
-  box.innerHTML=`<p class="ygmsg" role="status">‘${esc(w)}’ 영상을 찾고 있어요.</p><div id="ygW"></div>
+  box.innerHTML=`<p class="ygmsg" role="status">‘${esc(w)}’라고 말하는 영상을 찾고 있어요.</p><div id="ygW"></div>
     <p class="note"><a href="https://youglish.com/pronounce/${encodeURIComponent(w)}/english/us" target="_blank" rel="noopener">YouGlish에서 크게 보기</a></p>
-    <p class="note">영상은 YouGlish가 찾은 유튜브 장면이에요. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">유튜브 약관</a>, <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">구글 개인정보처리방침</a></p>`;
+    <p class="note">영상은 YouGlish가 찾은 유튜브 장면이에요. <a href="https://www.youtube.com/t/terms" target="_blank" rel="noopener">유튜브 약관</a>, <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">구글 개인정보처리방침</a>. 영상과 자막에는 저작권이 있으니 여기서 보기만 하세요.</p>`;
   if(location.protocol==='file:'){ say('컴퓨터에 저장한 파일에서는 영상이 나오지 않아요. 사이트 주소로 열거나 아래 링크를 누르세요.'); return; }
   const vw=Math.min(640,box.clientWidth-28), vh=Math.round(vw*9/16+290); $('ygW').style.minHeight=vh+'px'; /* 영상이 뜨기 전에 자리를 잡아 둬야 화면이 제대로 이동함 */
   btn.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
@@ -5064,11 +5084,16 @@ async function video(btn){
   const fail='영상을 불러오지 못했어요. 하루에 볼 수 있는 무료 횟수를 다 썼을 수 있어요. 아래 링크로 열어 보세요.';
   if(!ok){ say(fail); return; }
   const c=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+  let n=0; const link=()=>{ const a=box.querySelector('.note a'); if(a) a.href='https://youglish.com/pronounce/'+encodeURIComponent(qs[n])+'/english/us'; };
   try{
     ygW=new YG.Widget('ygW',{width:vw,height:vh,autoStart:1,components:8+16+64,captionSize:22,
       backgroundColor:c('--paper'),panelsBackgroundColor:c('--bg'),captionColor:c('--ink'),textColor:c('--ink'),linkColor:c('--blue'),keywordColor:c('--red'),markerColor:c('--blue-soft'),
-      events:{onFetchDone:e=>say(e.totalResult?'':`‘${w}’ 영상을 찾지 못했어요.`),onError:()=>say(fail)}});
-    ygW.fetch(w,'english','us');
+      events:{onFetchDone:e=>{
+        if(!box.isConnected||box.hidden||!ygW) return;
+        if(e.totalResult){ say(`‘${qs[n]}’라고 말하는 장면이에요.`+(e.totalResult>1?' 영상 아래 다음 단추를 누르면 다른 사람이 말해요.':'')); return; }
+        if(++n<qs.length){ link(); ygW.fetch(qs[n],'english','us'); } else say(`‘${qs[n-1]}’ 영상을 찾지 못했어요.`);
+      },onError:()=>say(fail)}});
+    ygW.fetch(qs[n],'english','us');
   }catch(e){ say(fail); }
 }
 
