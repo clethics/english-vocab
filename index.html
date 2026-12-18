@@ -128,6 +128,7 @@ a{color:var(--blue)}
 .face{padding:20px 28px 28px;transform-origin:50% 50%}
 .turn .face:not([hidden]){animation:turn .26s ease-out}
 @keyframes turn{from{transform:rotateY(80deg);opacity:.2}to{transform:none;opacity:1}}
+.backrow{margin:0 0 10px}
 .step{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--sub)}
 .step ol{display:flex;gap:5px;margin:0;padding:0;list-style:none}
 .step li{width:20px;height:6px;border-radius:3px;background:var(--line)}
@@ -4351,7 +4352,7 @@ distribute|디-스츄뤼-븃|dɪˈstrɪbjuːt|dis-TRIB-ute|나눠 주다, 유통
 strategy|스츄뢔-러-쥐|ˈstrætədʒi|STRAT-e-gy|전략|We *need* a new *strategy*.|위 니이더 누우 스츄뢔-러-쥐.|새로운 전략이 필요해요.|강세가 맨 앞이에요. 형용사 strategic은 둘째 음절로 옮겨 가요.
 leg|을레그|leɡ||다리|My *legs* are *sore*.|마이 을레그즈 알 쏘얼.|다리가 뻐근해.|발목 아래는 foot이에요. 운동한 뒤의 뻐근함은 sore라고 해요.
 duty|두우-리|ˈduːti|DU-ty|의무, 근무, 세금|He's on *duty* *tonight*.|히즈 안 두우-리 트-나잇.|그는 오늘 밤 근무야.|on duty는 ‘근무 중’, off duty는 ‘비번’이에요. 면세점은 duty-free shop이에요.
-star|스따알|stɑːr||별, 유명인|It's a five-*star* *hotel*.|잇처 파이브 스따알 호우-텔.|5성급 호텔이야.|movie star는 ‘영화배우’예요. 별표(*)는 asterisk 또는 star라고 읽어요.
+star|스따알|stɑːr||별, 유명인|It's a five-*star* *hotel*.|잇처 파이브 스따알 호우-텔.|5성급 호텔이야.|movie star는 ‘영화배우’예요. 별표 기호는 asterisk 또는 star라고 읽어요.
 address|애-쥬뤠쓰|ˈædres|AD-dress|주소, 연설하다|*What's* your *email* *address*?|왓츠 유얼 이이-메일 애-쥬뤠쓰?|이메일 주소가 어떻게 돼요?|‘주소’는 뒤에 강세를 두기도 해요(ad-DRESS). d와 s를 두 번씩 써요.
 promote|프뤄-모웃|prəˈmoʊt|pro-MOTE|승진시키다, 홍보하다|I got *promoted*!|아이 갓 프뤄-모우-리드!|나 승진했어!|명사 promotion은 ‘승진’과 ‘판촉 행사’ 두 뜻이 있어요.
 army|아알-미|ˈɑːrmi|AR-my|군대, 육군|He's in the *army*.|히즈 인 디 아알-미.|그는 군대에 있어.|육군은 army, 해군은 navy, 공군은 air force예요.
@@ -4972,7 +4973,7 @@ function resetBtns(){ document.querySelectorAll('.playing').forEach(b=>{ gapOff(
   const l=$('bLoop'); if(l){ l.textContent='🔁 계속 반복'; l.setAttribute('aria-pressed','false'); } capTurn(false); }
 
 /* ───────── 복습 순서 ───────── */
-let cur=null, flipped=false, revealed=false, again=[], ahead=[];
+let cur=null, flipped=false, revealed=false, again=[], ahead=[], hist=[];
 const isNew=id=>!srs[id];
 /* 오늘 더 볼 새 단어 수. extra는 ‘더 보기’를 누른 만큼 */
 const newLeft=()=>Math.max(0,perDay()+(day.extra||0)-(day.fresh||[]).length);
@@ -5008,6 +5009,7 @@ const isEarly=s=>s&&s.stage>0&&s.due>Date.now();
 function rate(g){
   if(!cur||!revealed) return;
   checkDay();
+  hist.push({id:cur,s:srs[cur]&&{...srs[cur]},date:day.date,words:[...day.words],fresh:[...(day.fresh||[])],again:again.map(a=>({...a})),ahead:[...ahead]}); if(hist.length>50) hist.shift();
   const id=cur, isFirst=!srs[id], s=srs[id]||{stage:0,due:0,n:0}, early=isEarly(s);
   if(g===1){ s.stage=0; s.due=Date.now()+10*MIN; again=again.filter(a=>a.id!==id); again.push({id,left:3}); }
   else if(g===2){ s.stage=1; s.due=dayPlus(1); }
@@ -5019,6 +5021,18 @@ function rate(g){
   next();
   const top=$('stage').getBoundingClientRect().top; if(top<0) scrollBy(0,top-12);
 }
+/* 방금 한 평가를 취소하고 그 카드로 돌아감. 복습 일정과 오늘 기록도 평가하기 전으로 되돌림 */
+function back(){
+  let h; do h=hist.pop(); while(h&&!words[h.id]); if(!h) return;
+  stopAll(); dropRec(); checkDay();
+  if(h.s) srs[h.id]=h.s; else delete srs[h.id];
+  if(h.date===day.date){ day.words=h.words; day.fresh=h.fresh; }
+  again=h.again; ahead=h.ahead; store.set('srs',srs); store.set('day',day);
+  cur=h.id; flipped=revealed=true; renderStage(); renderDash(); warmVoice();
+  const top=$('stage').getBoundingClientRect().top; if(top<0) scrollBy(0,top-12);
+  toast(`‘${card(cur).word}’로 돌아왔어요. 방금 고른 답은 취소했으니 다시 골라 주세요.`);
+}
+const backBtn=()=>hist.length?'<div class="backrow"><button class="btn" data-act="back">↩ 이전 단어 <kbd>←</kbd></button></div>':'';
 function flip(){
   if(!cur) return;
   flipped=!flipped; revealed=revealed||flipped;
@@ -5071,11 +5085,11 @@ function stepHtml(id){
 }
 function renderStage(){
   const st=$('stage');
-  if(!cur){ const h=doneHtml(); if(st.dataset.h!==h||!st.querySelector('.done')){ st.innerHTML=h; st.dataset.h=h; } return; }
+  if(!cur){ const h=backBtn()+doneHtml(); if(st.dataset.h!==h||!st.querySelector('.done')){ st.innerHTML=h; st.dataset.h=h; } return; }
   const w=card(cur), s=srs[cur], empty=blank(cur);
   const yes=isEarly(s)?'일정 유지':STEPS[Math.min(5,(s?s.stage:0)+1)-1]+'일 뒤';
   const row=(t,html,c='')=>html?`<div><dt>${t}</dt><dd class="${c}"${c==='ex'||c==='into'||c==='forms'?' lang="en"':''}>${html}</dd></div>`:'';
-  st.innerHTML=`
+  st.innerHTML=`${backBtn()}
   <article class="card" id="card">
     <div class="face front" id="front">
       ${stepHtml(cur)}
@@ -5423,7 +5437,7 @@ function merge(){
 function restore(d){
   const obj=x=>x&&typeof x==='object'&&!Array.isArray(x);
   if(!obj(d.words)||!obj(d.srs)||!Array.isArray(d.master)){ say('jMsg','백업 내용이 온전하지 않아요. 처음부터 끝까지 복사했는지 확인해 주세요.',false); return; }
-  words={}; srs={};
+  words={}; srs={}; hist=[];
   for(const k in d.words){ const w=d.words[k]; if(obj(w)&&typeof w.word==='string'){ const o=words[idOf(w.word)]={word:w.word,forms:String(w.forms||'')}; KEYS.forEach(f=>{ if(w[f]) o[f]=String(w[f]); }); } }
   for(const k in d.srs){ const s=d.srs[k]; if(words[k]&&obj(s)&&Number.isFinite(s.due)) srs[k]={stage:Math.min(5,Math.max(0,s.stage|0)),due:s.due,n:s.n|0,last:+s.last||0}; }
   master=d.master.filter(m=>Array.isArray(m)&&typeof m[0]==='string').map(m=>[m[0],String(m[1]||'')]);
@@ -5466,7 +5480,7 @@ function setTab(t,focus){
 /* ───────── 이벤트 ───────── */
 let byKey=false;
 const acts={
-  flip, open:openModal, prompt:copyPrompt, alt:alternate, loop:loopEx, slow:slowEx,
+  flip, back, open:openModal, prompt:copyPrompt, alt:alternate, loop:loopEx, slow:slowEx,
   word:b=>playTwice(cur&&card(cur).word,b),
   example:b=>{ const w=cur&&card(cur); if(w) playTwice(w.example||w.word,b); },
   rec:()=>rec.on?stopRec():startRec(),
@@ -5493,13 +5507,14 @@ document.addEventListener('click',e=>{
   if(e.target.closest('#card')&&!e.target.closest('button,audio')&&!String(getSelection())) flip();
 });
 document.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||document.querySelector('dialog[open]')||$('p-study').hidden||!cur) return;
+  if(e.ctrlKey||e.metaKey||e.altKey||e.repeat||document.querySelector('dialog[open]')||$('p-study').hidden||(!cur&&e.code!=='ArrowLeft')) return;
   const el=document.activeElement;
   if(el&&/^(TEXTAREA|SELECT|AUDIO)$/.test(el.tagName)) return;
   /* 한글 입력 상태에서도 동작하도록 글자가 아닌 키 위치(code)로 판단 */
   const k=e.code;
   if(k==='Space'){ if(el?.tagName==='BUTTON'||el?.tagName==='INPUT') return; e.preventDefault(); flip(); }
   else if(/^(Digit|Numpad)[123]$/.test(k)){ if(revealed){ e.preventDefault(); rate(+k.slice(-1)); } }
+  else if(k==='ArrowLeft'){ if(hist.length&&!el?.closest?.('[role=tablist],input')){ e.preventDefault(); back(); } }
   else if(k==='KeyR'){ e.preventDefault(); acts.word(document.querySelector((flipped?'#back':'#front')+' [data-act=word]')); }
   else if(k==='KeyE'){ e.preventDefault(); acts.example($('bNative')); }
 });
@@ -5524,7 +5539,7 @@ $('daily').onchange=e=>{ e.target.blur(); setDaily(+e.target.value); };
 $('merge').onclick=merge;
 $('json').oninput=()=>disarm($('merge'));
 $('backup').onclick=async()=>{ const ok=await copy(JSON.stringify({app:'ebb-vocab',v:1,words,srs,master,day,settings})); say('rMsg',ok?'전체 데이터를 복사했어요. 메모장 등에 붙여넣어 보관하세요.':'자동 복사가 막혀 있어요. 크롬이나 엣지에서 다시 시도해 주세요.',ok); };
-$('reset').onclick=()=>arm($('reset'),'복습 일정과 오늘 기록 지우기 (한 번 더 누르기)',()=>{ srs={}; day.words=[]; day.fresh=[]; again=[]; ahead=[]; cur=null; store.set('srs',srs); store.set('day',day); say('rMsg','학습 기록을 초기화했어요. 단어는 그대로 있어요.',true); refresh(); });
+$('reset').onclick=()=>arm($('reset'),'복습 일정과 오늘 기록 지우기 (한 번 더 누르기)',()=>{ srs={}; hist=[]; day.words=[]; day.fresh=[]; again=[]; ahead=[]; cur=null; store.set('srs',srs); store.set('day',day); say('rMsg','학습 기록을 초기화했어요. 단어는 그대로 있어요.',true); refresh(); });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) tick(); });
 addEventListener('storage',e=>{ if(e.key&&/^ebb\.(words|srs|master|day)$/.test(e.key)){ load(); renderDash(); if($('dlg').open) renderModal(); } });
 addEventListener('pagehide',()=>{ stopAll(); dropRec(); });
