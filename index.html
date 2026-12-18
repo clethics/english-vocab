@@ -82,6 +82,7 @@ main.wrap{padding-top:22px;padding-bottom:48px}
 .dash{display:grid;grid-template-columns:1fr auto;gap:12px 36px;align-items:end;margin-bottom:20px}
 .goal p{display:flex;justify-content:space-between;align-items:baseline;font-size:15px;color:var(--sub)}
 .goal b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+.goal select{font:inherit;font-weight:600;color:var(--ink);background:var(--paper);border:1px solid var(--line);border-radius:8px;min-height:40px;padding:2px 8px;cursor:pointer}
 .track{height:10px;margin-top:6px;border-radius:5px;background:var(--line);overflow:hidden}
 .track i{display:block;height:100%;width:0;background:var(--blue);transition:width .3s}
 .counts{display:flex;gap:24px}
@@ -301,7 +302,7 @@ textarea{display:block;width:100%;min-height:120px;margin:12px 0;padding:12px;bo
   <section id="p-study" role="tabpanel" aria-labelledby="t-study">
     <div class="dash">
       <div class="goal">
-        <p><span>오늘 새 단어</span><span><b id="dToday">0</b> / 30개</span></p>
+        <p><span>오늘 새 단어</span><span><b id="dToday">0</b> / <select id="daily" aria-label="하루 새 단어 수"><option value="10">10개</option><option value="20">20개</option><option value="30">30개</option></select></span></p>
         <div class="track" id="dTrack" role="progressbar" aria-label="오늘 새 단어 진행률" aria-valuemin="0" aria-valuemax="30"><i id="dBar"></i></div>
       </div>
       <dl class="counts">
@@ -338,15 +339,15 @@ textarea{display:block;width:100%;min-height:120px;margin:12px 0;padding:12px;bo
 
 <dialog id="days" aria-labelledby="daysT">
   <div class="mhead"><h2 id="daysT">일차 고르기</h2><button class="btn icon" id="closeDays" aria-label="닫기">✕</button></div>
-  <div class="sec"><p>자주 쓰는 단어부터 하루 30개씩 나눴어요. 막대는 본 단어의 비율이고, 점선 칸은 아직 뜻과 예문이 없는 날이에요. 어느 일차를 골라도 복습할 때가 된 단어가 먼저 나와요.</p><div class="dgrid" id="dGrid"></div></div>
+  <div class="sec"><p>자주 쓰는 단어부터 하루 <span id="dPer">30</span>개씩 나눴어요. 막대는 본 단어의 비율이고, 점선 칸은 아직 뜻과 예문이 없는 날이에요. 어느 일차를 골라도 복습할 때가 된 단어가 먼저 나와요.</p><div class="dgrid" id="dGrid"></div></div>
 </dialog>
 <dialog id="dlg" aria-labelledby="dlgT">
   <div class="mhead"><h2 id="dlgT">데이터 추가</h2><button class="btn icon" id="closeData" aria-label="닫기">✕</button></div>
   <div class="sec">
     <h3>1. 단어 추가하기</h3>
-    <p>BNC/COCA 1k~3k 단어 3,000개가 이미 들어 있고, 날짜가 바뀔 때마다 30개씩 자동으로 추가돼요. 엑셀은 다른 목록으로 바꿀 때만 올리세요.</p>
+    <p>BNC/COCA 1k~3k 단어 3,000개가 이미 들어 있고, 날짜가 바뀔 때마다 하루 새 단어 수만큼 자동으로 추가돼요. 엑셀은 다른 목록으로 바꿀 때만 올리세요.</p>
     <div class="drop" id="drop"><input type="file" id="file" accept=".xlsx,.xls" aria-label="엑셀 파일 선택"><b>엑셀 파일 선택 또는 끌어다 놓기</b><small id="mState"></small></div>
-    <div class="acts"><button class="btn" id="add30">➕ 다음 30개 단어 불러오기</button></div>
+    <div class="acts"><button class="btn" id="add30">➕ 다음 <span id="addN">30</span>개 단어 불러오기</button></div>
     <p class="msg" id="xMsg" role="status" hidden></p>
   </div>
   <div class="sec">
@@ -4464,7 +4465,7 @@ let words,srs,master,day,settings;
 function load(){
   words=store.get('words',{}); srs=store.get('srs',{}); master=store.get('master',[]);
   day=store.get('day',{date:'',words:[],added:''});
-  settings=Object.assign({rate:1,theme:document.documentElement.dataset.theme,tab:'study',ph:'æ',scope:0,tw:-1},store.get('settings',{}));
+  settings=Object.assign({rate:1,theme:document.documentElement.dataset.theme,tab:'study',ph:'æ',scope:0,tw:-1,daily:30},store.get('settings',{}));
   if(store.get('ver',0)<3) migrate();
   day.fresh||=day.words.filter(id=>srs[id]?.n===1); /* 이전 기록에는 새 단어 표시가 없어 한 번만 본 단어로 추정 */
   reindex();
@@ -4482,7 +4483,8 @@ function reindex(){ RANK={}; FORMS={}; scopeCache=null; LIST=(master.length?mast
 /* 직접 채운 내용이 있으면 우선, 없으면 내장 내용을 사용 */
 function card(id){ const u=words[id]||{}, o={...PACK[id],word:u.word||show(id),forms:u.forms||FORMS[id]||''}; KEYS.forEach(k=>{ if(u[k]) o[k]=u[k]; }); return o; }
 function blank(id){ const u=words[id]||{}, b=PACK[id]||{}; return !(u.meaning||b.meaning)||!(u.example||b.example); }
-const nDays=()=>Math.ceil(LIST.length/DAILY), dayIds=d=>LIST.slice((d-1)*DAILY,d*DAILY);
+const perDay=()=>[10,20,30].includes(settings.daily)?settings.daily:30;
+const nDays=()=>Math.ceil(LIST.length/perDay()), dayIds=d=>LIST.slice((d-1)*perDay(),d*perDay());
 function scopeWords(){ if(!settings.scope) return null; if(scopeCache?.d!==settings.scope) scopeCache={d:settings.scope,set:new Set(dayIds(settings.scope))}; return scopeCache.set; }
 const saveSettings=()=>store.set('settings',settings);
 
@@ -4601,6 +4603,8 @@ function resetBtns(){ document.querySelectorAll('.playing').forEach(b=>{ gapOff(
 /* ───────── 복습 순서 ───────── */
 let cur=null, flipped=false, revealed=false, again=[], ahead=[];
 const isNew=id=>!srs[id];
+/* 오늘 더 볼 새 단어 수. extra는 ‘더 보기’를 누른 만큼 */
+const newLeft=()=>Math.max(0,perDay()+(day.extra||0)-(day.fresh||[]).length);
 function lists(scoped){
   const now=Date.now(), set=scoped?scopeWords():null, due=[], fresh=[], empty=[]; let mastered=0;
   for(const id in words){
@@ -4612,7 +4616,9 @@ function lists(scoped){
   }
   const byRank=(a,b)=>(RANK[a]??-1)-(RANK[b]??-1);
   due.sort((a,b)=>srs[a].due-srs[b].due);
-  return {due,fresh:fresh.sort(byRank).concat(empty.sort(byRank)),mastered};
+  let all=fresh.sort(byRank).concat(empty.sort(byRank));
+  if(scoped&&!settings.scope) all=all.slice(0,newLeft());
+  return {due,fresh:all,mastered};
 }
 function pick(){
   let id=null; const i=again.findIndex(a=>a.left<=0);
@@ -4651,28 +4657,30 @@ function flip(){
 
 /* ───────── 날짜와 대기열 ───────── */
 function addDay(d){ const ids=dayIds(d).filter(id=>!words[id]); ids.forEach(id=>{ words[id]={word:show(id)}; }); if(ids.length) store.set('words',words); return ids.length; }
-const nextDay=()=>{ for(let d=1,m=nDays();d<=m;d++) if(dayIds(d).some(id=>!words[id])) return d; return 0; };
-function addNext(){
-  let n=0,a=0,b=0,d; while(n<DAILY/2&&(d=nextDay())){ n+=addDay(d); a=a||d; b=d; }
-  if(n){ day.added=dateKey(); store.set('day',day); }
-  return {n,label:a===b?`${a}일차`:`${a}~${b}일차`};
-}
-const addedText=r=>r.n?`${r.label} 단어 ${r.n}개를 추가했어요.`:'더 불러올 단어가 없어요.';
+const missing=()=>LIST.filter(id=>!words[id]);
+function addWords(k){ const ids=missing().slice(0,k); ids.forEach(id=>{ words[id]={word:show(id)}; }); if(ids.length) store.set('words',words); return ids.length; }
+function addNext(){ const n=addWords(perDay()); if(n){ day.added=dateKey(); store.set('day',day); } return n; }
+/* 오늘 볼 새 단어가 모자라면 채움 */
+function topUp(){ const l=Object.keys(words).filter(id=>!srs[id]).length; if(l<newLeft()) addWords(newLeft()-l); }
+/* 오늘 몫을 다 본 뒤 더 보고 싶을 때 */
+function more(){ day.extra=(day.extra||0)+perDay(); topUp(); store.set('day',day); }
+const addedText=n=>n?`새 단어 ${n}개를 추가했어요.`:'더 불러올 단어가 없어요.';
 function checkDay(quiet){
-  const t=dateKey(); let r={n:0};
+  const t=dateKey(); let n=0;
   if(day.date!==t){ day={date:t,words:[],fresh:[],added:day.added||''}; store.set('day',day); }
-  if((day.added||'')<t){ r=addNext(); if(r.n&&!quiet) toast(addedText(r)); }
-  return r.n;
+  if((day.added||'')<t){ n=addNext(); if(n&&!quiet) toast(addedText(n)); }
+  return n;
 }
 function tick(){ const n=checkDay(); renderDash(); if(n) renderModal(); if(!cur&&!$('p-study').hidden){ const l=lists(true); if(l.due.length||l.fresh.length) next(); else renderStage(); } }
 /* 학습 범위: 0은 오늘의 학습(복습 + 새 단어), 그 외는 일차 번호 */
+function setDaily(v){ settings.daily=v; settings.scope=0; scopeCache=null; ahead=[]; saveSettings(); topUp(); next(); renderModal(); toast(`하루 새 단어를 ${v}개로 바꿨어요.`); }
 function setScope(d){ settings.scope=d; saveSettings(); if(d) addDay(d); again=[]; ahead=[]; next(); }
 
 /* ───────── 단어장 화면 ───────── */
 function renderDash(){
-  const l=lists(), n=(day.fresh||[]).length, done=day.words.length-n, empty=todo().length, d=settings.scope;
-  $('dToday').textContent=n; $('dBar').style.width=Math.min(100,n/DAILY*100)+'%'; $('dTrack').setAttribute('aria-valuenow',Math.min(n,DAILY));
-  $('dDue').textContent=l.due.length; $('dNew').textContent=l.fresh.length; $('dMaster').textContent=l.mastered;
+  const l=lists(), left=lists(true).fresh.length, goal=perDay(), n=(day.fresh||[]).length, done=day.words.length-n, empty=todo().length, d=settings.scope;
+  $('dToday').textContent=n; $('dBar').style.width=Math.min(100,n/goal*100)+'%'; $('dTrack').setAttribute('aria-valuemax',goal); $('dTrack').setAttribute('aria-valuenow',Math.min(n,goal)); $('daily').value=goal;
+  $('dDue').textContent=l.due.length; $('dNew').textContent=left; $('dMaster').textContent=l.mastered;
   $('banner').hidden=!empty; $('bCount').textContent=empty;
   $('sToday').setAttribute('aria-pressed',!d); $('sDay').setAttribute('aria-pressed',!!d); $('sDay').textContent=d?`📅 ${d}일차 ▾`:'📅 일차 고르기 ▾';
   $('sInfo').textContent=[d?`${dayIds(d).length}개 중 ${dayIds(d).filter(id=>srs[id]).length}개 봤어요.`:'',l.due.length?`복습할 단어 ${l.due.length}개가 먼저 나와요.`:done?`오늘 복습 ${done}개를 했어요.`:d?'':'복습할 단어와 새 단어를 함께 봐요.'].filter(Boolean).join(' ');
@@ -4686,7 +4694,7 @@ function beats(w){
 }
 function stepHtml(id){
   const s=srs[id], n=s?s.stage:0;
-  const from=id in RANK?`${Math.floor(RANK[id]/DAILY)+1}일차 `:'';
+  const from=id in RANK?`${Math.floor(RANK[id]/perDay())+1}일차 `:'';
   const t=from+(!s?'새 단어':n===5?'단어, 마스터':n===0?'단어, 다시 외우는 중':`단어 복습 (${STEPS[n-1]}일 만에 확인)`);
   return `<div class="step"><ol aria-hidden="true">${STEPS.map((_,i)=>`<li class="${i<n?'f':''}"></li>`).join('')}</ol>${t}</div>`;
 }
@@ -4750,10 +4758,11 @@ function doneHtml(){
   else if(d) t='복습할 때가 되면 자동으로 다시 나와요.';
   else if(dues.length){ const x=dues[0], n=Math.round((new Date(x).setHours(0,0,0,0)-dayPlus(0))/864e5), same=dues.filter(y=>dateKey(new Date(y))===dateKey(new Date(x))).length; t=`다음 복습은 ${n<=1?'내일':n+'일 뒤'} ${same}개예요.`; }
   const btns=d?`${d<nDays()?`<button class="btn main" data-day="${d+1}">${d+1}일차 시작하기</button>`:''}<button class="btn" data-act="replay">${d}일차 다시 보기</button><button class="btn" data-day="0">오늘의 학습으로</button>`
-    :`${nextDay()?'<button class="btn main" data-act="add">➕ 다음 30개 단어 불러오기</button>':''}${dues.length?'<button class="btn" data-act="ahead">미리 복습하기</button>':''}`;
+    :`${lists().fresh.length||missing().length?`<button class="btn main" data-act="more">➕ 새 단어 ${perDay()}개 더 보기</button>`:''}${dues.length?'<button class="btn" data-act="ahead">미리 복습하기</button>':''}`;
   return `<div class="card done"><h2>${d?`${d}일차를 모두 봤어요`:'지금 볼 카드를 모두 봤어요'}</h2><p>${t}</p><div class="acts">${btns}</div></div>`;
 }
 function renderDays(){
+  $('dPer').textContent=perDay();
   $('dGrid').innerHTML=Array.from({length:nDays()},(_,i)=>{ const d=i+1, ids=dayIds(d), seen=ids.filter(id=>srs[id]).length, none=ids.some(blank);
     return `<button class="d${none?' none':''}" data-day="${d}" aria-current="${d===settings.scope}" aria-label="${d}일차, ${ids.length}개 중 ${seen}개 봄${none?', 뜻과 예문 없음':''}">${d}일차<i style="--p:${seen/ids.length*100}%"></i></button>`; }).join('');
 }
@@ -5044,7 +5053,7 @@ function restore(d){
   for(const k in d.srs){ const s=d.srs[k]; if(words[k]&&obj(s)&&Number.isFinite(s.due)) srs[k]={stage:Math.min(5,Math.max(0,s.stage|0)),due:s.due,n:s.n|0,last:+s.last||0}; }
   master=d.master.filter(m=>Array.isArray(m)&&typeof m[0]==='string').map(m=>[m[0],String(m[1]||'')]);
   day={date:String(d.day?.date||''),words:Array.isArray(d.day?.words)?d.day.words.filter(x=>typeof x==='string'):[],fresh:Array.isArray(d.day?.fresh)?d.day.fresh.filter(x=>typeof x==='string'):[],added:String(d.day?.added||'')};
-  if([1,.75,1.2].includes(d.settings?.rate)) settings.rate=d.settings.rate;
+  if([1,.75,1.2].includes(d.settings?.rate)) settings.rate=d.settings.rate; if([10,20,30].includes(d.settings?.daily)) settings.daily=d.settings.daily;
   master=trimMaster(master); reindex(); settings.scope=0;
   store.set('words',words);store.set('srs',srs);store.set('master',master);store.set('day',day);store.set('ver',3);saveSettings();applySettings();
   again=[];ahead=[];cur=null;$('json').value='';checkDay();say('jMsg',`백업을 복원했어요. 단어 ${Object.keys(words).length.toLocaleString()}개를 불러왔어요.`,true);refresh();
@@ -5055,7 +5064,7 @@ function say(id,t,ok){ const m=$(id); m.hidden=false; m.textContent=t; m.classNa
 function renderModal(){
   const q=LIST.filter(id=>!words[id]).length, t=todo().length;
   $('mState').textContent=`단어 ${LIST.length.toLocaleString()}개 중 ${(LIST.length-q).toLocaleString()}개를 단어장에 추가했어요`;
-  $('add30').disabled=!q; $('pCount').textContent=t?`(${Math.min(t,DAILY)}개)`:'';
+  $('add30').disabled=!q; $('addN').textContent=perDay(); $('pCount').textContent=t?`(${Math.min(t,DAILY)}개)`:'';
   document.querySelector('#dlg [data-act=prompt]').disabled=!t;
 }
 function openModal(){ if($('dlg').open) return; stopAll(); ['xMsg','jMsg','rMsg'].forEach(i=>$(i).hidden=true); renderModal(); $('dlg').showModal(); loadSheetJS(); }
@@ -5085,7 +5094,7 @@ const acts={
   word:b=>playTwice(cur&&card(cur).word,b),
   example:b=>{ const w=cur&&card(cur); if(w) playTwice(w.example||w.word,b); },
   rec:()=>rec.on?stopRec():startRec(),
-  add(){ toast(addedText(addNext())); refresh(); },
+  more(){ more(); next(); },
   replay(){ ahead=dayIds(settings.scope).filter(id=>srs[id]); next(); },
   ahead(){ const now=Date.now(); ahead=Object.keys(srs).filter(id=>words[id]&&srs[id].due>now).sort((a,b)=>srs[a].due-srs[b].due).slice(0,20); next(); }
 };
@@ -5134,7 +5143,8 @@ $('dlg').addEventListener('click',e=>{ if(e.target===$('dlg')) $('dlg').close();
 $('dlg').addEventListener('close',()=>{ if(!byKey) document.activeElement?.blur(); byKey=false; disarm($('merge')); disarm($('reset')); });
 $('file').onchange=e=>importFile(e.target.files[0]);
 ['dragover','dragleave','drop'].forEach(t=>$('drop').addEventListener(t,e=>{ e.preventDefault(); $('drop').classList.toggle('over',t==='dragover'); if(t==='drop') importFile(e.dataTransfer.files[0]); }));
-$('add30').onclick=()=>{ const x=addNext(); say('xMsg',addedText(x),!!x.n); refresh(); };
+$('add30').onclick=()=>{ const n=addNext(); if(n){ day.extra=(day.extra||0)+n; store.set('day',day); } say('xMsg',addedText(n),!!n); refresh(); };
+$('daily').onchange=e=>{ e.target.blur(); setDaily(+e.target.value); };
 $('merge').onclick=merge;
 $('json').oninput=()=>disarm($('merge'));
 $('backup').onclick=async()=>{ const ok=await copy(JSON.stringify({app:'ebb-vocab',v:1,words,srs,master,day,settings})); say('rMsg',ok?'전체 데이터를 복사했어요. 메모장 등에 붙여넣어 보관하세요.':'자동 복사가 막혀 있어요. 크롬이나 엣지에서 다시 시도해 주세요.',ok); };
